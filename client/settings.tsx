@@ -58,7 +58,7 @@ export function CliSettingsScreen() {
   return (
     <SettingsSection
       title="Command Code"
-      info="Leave blank to use commandcode (cmdc on Windows). Set this to point at a different alias, an absolute path, or a wrapper script. The COMMANDCODE_CLI_COMMAND env var on an agent overrides this."
+      info="Leave blank to use commandcode (cmdc on Windows). Set this to point at a different alias, an absolute path, or a wrapper script. The daemon’s COMMANDCODE_CLI_COMMAND overrides this. Reload the plugin after changing the binary."
     >
       <SettingsCard>
         <SettingsRow

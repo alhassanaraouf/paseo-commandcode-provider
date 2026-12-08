@@ -16,7 +16,7 @@ function fakeConfig(values: Record<string, string>, reject = new Set<string>()) 
 }
 
 describe("legacyConfig", () => {
-  const ctx = (config: AcpConfigAccess) => ({ sessionId: "s", config });
+  const ctx = (config: AcpConfigAccess) => ({ sessionId: "s", config, request: vi.fn(), catalog: vi.fn(), apply: vi.fn() });
 
   it("drops the print-mode build mode and yolo setting, keeps real ones", async () => {
     const { config } = fakeConfig({ model: "m", effort: "low" });
@@ -99,6 +99,20 @@ describe("withCliCommands", () => {
     expect(sent.map((i) => i.type === "session.prompt" && i.prompt.input.type === "command" && i.prompt.input.name)).toEqual(["compact"]);
     expect(events.find((e) => e.type === "session.notice")).toMatchObject({ notice: { description: "logged in" } });
     expect(events.find((e) => e.type === "session.prompt_result")).toMatchObject({ result: { type: "completed" } });
+  });
+
+  it("runs management commands with the resolved launch and session overrides", async () => {
+    const { inner } = fakeInner();
+    const exec = vi.fn<ExecFn>().mockResolvedValue({ stdout: "", stderr: "" });
+    const conn = withCliCommands(inner, "/opt/bin/cmdc", exec, { HOME: "/host", SHARED: "host" });
+    await conn.send({
+      type: "session.open", requestId: "r1", sessionId: "s", history: "replay",
+      config: { cwd: "/workspace", env: { SHARED: "session" }, mcpServers: {}, settings: {}, persist: false },
+    });
+    await conn.send(command("status"));
+    expect(exec).toHaveBeenCalledWith("/opt/bin/cmdc", ["status"], {
+      cwd: "/workspace", env: { HOME: "/host", SHARED: "session" },
+    });
   });
 
   it("blocks mutating commands while a turn runs", async () => {

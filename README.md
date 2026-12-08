@@ -6,6 +6,8 @@ To point at a different binary (a different alias, a full path, a wrapper script
 - Set it under **Settings → Plugins → Command Code**, or
 - Set the `COMMANDCODE_CLI_COMMAND` environment variable for the Paseo daemon, which takes priority over the setting.
 
+On hosts that resolve the provider command, reload the plugin after changing the binary so new connections use the updated launch.
+
 The binary must support `commandcode acp` (the Agent Client Protocol server).
 
 ## Screenshots
@@ -42,6 +44,7 @@ The provider runs `commandcode acp` and talks to it over the [Agent Client Proto
 - **Modes** — the CLI's own permission modes: Standard (ask before changes), Accept Edits, Plan, Don't Ask, and Bypass Permissions.
 - **Models and effort** — the CLI's live model list and per-model effort levels.
 - **Messages, thinking, tool calls, usage and cost** streamed into the timeline. The Tasks pill follows the agent's `todo_write` checklist.
+- **Account usage** — on Paseo 0.19.3 and newer, open the agent’s usage meter or the host Usage screen to see 5-hour and weekly limits, reset times, and monthly, purchased and free credit balances. The provider uses the login from the Command Code launch (including a session API-key override). It reads the billing identity and credits from Command Code on the daemon. Local-only launches and custom wrappers do not report account usage.
 - **Images** are sent to the CLI directly (vision-capable models only).
 - **Persistence** — sessions resume by native session id (`session/load`); existing CLI sessions are listed for import.
 - **Slash commands** — everything the CLI advertises over ACP (`/compact`, installed skills, mod commands). ACP doesn't expose the CLI's built-in management commands, so the provider adds these; each runs a CLI subcommand and shows its output as a notice:

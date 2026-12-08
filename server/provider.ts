@@ -100,13 +100,17 @@ export const editInput: AcpTransformer = {
 };
 
 export function createCommandcodeProvider(options?: { command?: string; exec?: ExecFn }): ProviderRegistration {
+  const initial = resolveCommand(options?.command);
   return {
+    command: [initial.command, "acp"],
     id: "commandcode",
     label: "Command Code",
     description: "Command Code coding agent (over ACP via `commandcode acp`)",
     icon: "icon.svg",
     async connect(request) {
-      const { command, source } = resolveCommand(options?.command);
+      const { command, source } = request.launch
+        ? { command: request.launch.command, source: initial.source }
+        : resolveCommand(options?.command);
       const acp = runAcpProvider({
         id: "commandcode",
         label: "Command Code",
@@ -116,13 +120,11 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
       });
       let inner: ProviderConnection;
       try {
-        // The host only fills request.launch for registrations that declare a
-        // `command`; this one doesn't, so the binary resolved above is spawned.
         inner = await acp.connect(request);
       } catch (error) {
         throw new Error(`${error instanceof Error ? error.message : String(error)}. ${binaryHint(command, source)}`);
       }
-      return withCliCommands(inner, command, options?.exec ?? defaultExec);
+      return withCliCommands(inner, command, options?.exec ?? defaultExec, request.launch?.env);
     },
   };
 }
@@ -131,7 +133,7 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
  * Adds the provider-side slash commands (headless `commandcode` subcommands
  * like /status) on top of the commands the CLI advertises over ACP.
  */
-export function withCliCommands(inner: ProviderConnection, command: string, exec: ExecFn): ProviderConnection {
+export function withCliCommands(inner: ProviderConnection, command: string, exec: ExecFn, launchEnv?: Record<string, string>): ProviderConnection {
   const sessions = new Map<string, { cwd: string; env: Record<string, string> }>();
   const busy = new Set<string>();
   const listeners = new Set<(event: ProviderEvent) => void>();
@@ -178,7 +180,7 @@ export function withCliCommands(inner: ProviderConnection, command: string, exec
     const argv = commandArgv(def, args);
     if (!Array.isArray(argv)) return done(argv.error);
     const session = sessions.get(sessionId);
-    void exec(command, argv, { cwd: session?.cwd ?? process.cwd(), env: session?.env ?? {} }).then(
+    void exec(command, argv, { cwd: session?.cwd ?? process.cwd(), env: { ...launchEnv, ...session?.env } }).then(
       ({ stdout, stderr }) => {
         if (def.showOutput || def.notifyOnSuccess) {
           const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");

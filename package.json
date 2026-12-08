@@ -26,8 +26,8 @@
     "LICENSE"
   ],
   "devDependencies": {
-    "@getpaseo/plugin": "0.8.0",
-    "@getpaseo/protocol": "0.8.0",
+    "@getpaseo/plugin": "0.19.3",
+    "@getpaseo/protocol": "0.19.3",
     "@types/node": "^22.9.0",
     "@types/react": "~19.2.0",
     "react": "19.1.0",
