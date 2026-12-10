@@ -44,7 +44,7 @@ function sessionLogin(scope: UsageScope): Login | undefined {
   if (!launch || launch.args.length !== 1 || launch.args[0] !== "acp") return;
   // A wrapper can select its own login or API server.
   const binary = path.win32.basename(launch.command).replace(/\.(exe|cmd|bat)$/i, "");
-  if (!["commandcode", "command-code", "cmdc", "cmd"].includes(binary.toLowerCase())) return;
+  if (!["commandcode", "command-code", "cmdc"].includes(binary.toLowerCase())) return;
   const env = scope.kind === "session" ? { ...launch.env, ...scope.env } : launch.env;
   const home = process.platform === "win32" ? env.USERPROFILE || env.HOME : env.HOME;
   if (

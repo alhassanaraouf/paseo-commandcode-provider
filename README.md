@@ -6,8 +6,6 @@ To point at a different binary (a different alias, a full path, a wrapper script
 - Set it under **Settings → Plugins → Command Code**, or
 - Set the `COMMANDCODE_CLI_COMMAND` environment variable for the Paseo daemon, which takes priority over the setting.
 
-On hosts that resolve the provider command, reload the plugin after changing the binary so new connections use the updated launch.
-
 The binary must support `commandcode acp` (the Agent Client Protocol server).
 
 ## Screenshots

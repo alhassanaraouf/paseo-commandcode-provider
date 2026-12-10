@@ -20,7 +20,7 @@ export type ExecFn = (
   options: { cwd: string; env: Record<string, string> },
 ) => Promise<{ stdout: string; stderr: string }>;
 
-type CommandSource = "env" | "settings" | "default";
+type CommandSource = "env" | "settings" | "default" | "paseo";
 
 const defaultExec: ExecFn = (command, args, options) =>
   execFileAsync(command, args, {
@@ -54,7 +54,9 @@ function binaryHint(command: string, source: CommandSource): string {
       ? "from COMMANDCODE_CLI_COMMAND"
       : source === "settings"
         ? "from Settings → Plugins → Command Code"
-        : `by default on ${process.platform === "win32" ? "Windows (cmdc)" : "this platform (commandcode)"}`;
+        : source === "paseo"
+          ? "by Paseo"
+          : `by default on ${process.platform === "win32" ? "Windows (cmdc)" : "this platform (commandcode)"}`;
   return `CLI binary "${command}" (resolved ${from}). Check it's on PATH and new enough to support \`${command} acp\`, or set it in Settings → Plugins → Command Code. Auth issues? Run \`${command} login\` in a terminal.`;
 }
 
@@ -108,9 +110,13 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
     description: "Command Code coding agent (over ACP via `commandcode acp`)",
     icon: "icon.svg",
     async connect(request) {
-      const { command, source } = request.launch
-        ? { command: request.launch.command, source: initial.source }
-        : resolveCommand(options?.command);
+      // The host builds request.launch from `command`, which is read once at load. A setting
+      // changed since then wins; otherwise keep the host's launch (it may carry Paseo's own override).
+      const current = resolveCommand(options?.command);
+      const stale = request.launch && current.command !== initial.command;
+      const launch = stale ? { ...request.launch!, command: current.command } : request.launch;
+      const command = launch?.command ?? current.command;
+      const source = !launch || stale || command === initial.command ? current.source : "paseo";
       const acp = runAcpProvider({
         id: "commandcode",
         label: "Command Code",
@@ -120,11 +126,11 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
       });
       let inner: ProviderConnection;
       try {
-        inner = await acp.connect(request);
+        inner = await acp.connect({ ...request, launch });
       } catch (error) {
         throw new Error(`${error instanceof Error ? error.message : String(error)}. ${binaryHint(command, source)}`);
       }
-      return withCliCommands(inner, command, options?.exec ?? defaultExec, request.launch?.env);
+      return withCliCommands(inner, command, options?.exec ?? defaultExec, launch?.env);
     },
   };
 }
