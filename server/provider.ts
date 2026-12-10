@@ -20,7 +20,7 @@ export type ExecFn = (
   options: { cwd: string; env: Record<string, string> },
 ) => Promise<{ stdout: string; stderr: string }>;
 
-type CommandSource = "env" | "settings" | "default";
+type CommandSource = "env" | "settings" | "default" | "paseo";
 
 const defaultExec: ExecFn = (command, args, options) =>
   execFileAsync(command, args, {
@@ -54,7 +54,9 @@ function binaryHint(command: string, source: CommandSource): string {
       ? "from COMMANDCODE_CLI_COMMAND"
       : source === "settings"
         ? "from Settings → Plugins → Command Code"
-        : `by default on ${process.platform === "win32" ? "Windows (cmdc)" : "this platform (commandcode)"}`;
+        : source === "paseo"
+          ? "by Paseo"
+          : `by default on ${process.platform === "win32" ? "Windows (cmdc)" : "this platform (commandcode)"}`;
   return `CLI binary "${command}" (resolved ${from}). Check it's on PATH and new enough to support \`${command} acp\`, or set it in Settings → Plugins → Command Code. Auth issues? Run \`${command} login\` in a terminal.`;
 }
 
@@ -100,13 +102,21 @@ export const editInput: AcpTransformer = {
 };
 
 export function createCommandcodeProvider(options?: { command?: string; exec?: ExecFn }): ProviderRegistration {
+  const initial = resolveCommand(options?.command);
   return {
+    command: [initial.command, "acp"],
     id: "commandcode",
     label: "Command Code",
     description: "Command Code coding agent (over ACP via `commandcode acp`)",
     icon: "icon.svg",
     async connect(request) {
-      const { command, source } = resolveCommand(options?.command);
+      // The host builds request.launch from `command`, which is read once at load. A setting
+      // changed since then wins; otherwise keep the host's launch (it may carry Paseo's own override).
+      const current = resolveCommand(options?.command);
+      const stale = request.launch && current.command !== initial.command;
+      const launch = stale ? { ...request.launch!, command: current.command } : request.launch;
+      const command = launch?.command ?? current.command;
+      const source = !launch || stale || command === initial.command ? current.source : "paseo";
       const acp = runAcpProvider({
         id: "commandcode",
         label: "Command Code",
@@ -116,13 +126,11 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
       });
       let inner: ProviderConnection;
       try {
-        // The host only fills request.launch for registrations that declare a
-        // `command`; this one doesn't, so the binary resolved above is spawned.
-        inner = await acp.connect(request);
+        inner = await acp.connect({ ...request, launch });
       } catch (error) {
         throw new Error(`${error instanceof Error ? error.message : String(error)}. ${binaryHint(command, source)}`);
       }
-      return withCliCommands(inner, command, options?.exec ?? defaultExec);
+      return withCliCommands(inner, command, options?.exec ?? defaultExec, launch?.env);
     },
   };
 }
@@ -131,7 +139,7 @@ export function createCommandcodeProvider(options?: { command?: string; exec?: E
  * Adds the provider-side slash commands (headless `commandcode` subcommands
  * like /status) on top of the commands the CLI advertises over ACP.
  */
-export function withCliCommands(inner: ProviderConnection, command: string, exec: ExecFn): ProviderConnection {
+export function withCliCommands(inner: ProviderConnection, command: string, exec: ExecFn, launchEnv?: Record<string, string>): ProviderConnection {
   const sessions = new Map<string, { cwd: string; env: Record<string, string> }>();
   const busy = new Set<string>();
   const listeners = new Set<(event: ProviderEvent) => void>();
@@ -178,7 +186,7 @@ export function withCliCommands(inner: ProviderConnection, command: string, exec
     const argv = commandArgv(def, args);
     if (!Array.isArray(argv)) return done(argv.error);
     const session = sessions.get(sessionId);
-    void exec(command, argv, { cwd: session?.cwd ?? process.cwd(), env: session?.env ?? {} }).then(
+    void exec(command, argv, { cwd: session?.cwd ?? process.cwd(), env: { ...launchEnv, ...session?.env } }).then(
       ({ stdout, stderr }) => {
         if (def.showOutput || def.notifyOnSuccess) {
           const output = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");

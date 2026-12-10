@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AcpConfigAccess } from "@getpaseo/plugin/server/acp";
 import type { ProviderConnection, ProviderEvent, ProviderInput } from "@getpaseo/plugin/server/provider";
-import { editInput, legacyConfig, withCliCommands, type ExecFn } from "../server/provider.js";
+import { createCommandcodeProvider, editInput, legacyConfig, withCliCommands, type ExecFn } from "../server/provider.js";
 
 function fakeConfig(values: Record<string, string>, reject = new Set<string>()) {
   const sets: Array<[string, unknown]> = [];
@@ -16,7 +16,7 @@ function fakeConfig(values: Record<string, string>, reject = new Set<string>()) 
 }
 
 describe("legacyConfig", () => {
-  const ctx = (config: AcpConfigAccess) => ({ sessionId: "s", config });
+  const ctx = (config: AcpConfigAccess) => ({ sessionId: "s", config, request: vi.fn(), catalog: vi.fn(), apply: vi.fn() });
 
   it("drops the print-mode build mode and yolo setting, keeps real ones", async () => {
     const { config } = fakeConfig({ model: "m", effort: "low" });
@@ -101,6 +101,20 @@ describe("withCliCommands", () => {
     expect(events.find((e) => e.type === "session.prompt_result")).toMatchObject({ result: { type: "completed" } });
   });
 
+  it("runs management commands with the resolved launch and session overrides", async () => {
+    const { inner } = fakeInner();
+    const exec = vi.fn<ExecFn>().mockResolvedValue({ stdout: "", stderr: "" });
+    const conn = withCliCommands(inner, "/opt/bin/cmdc", exec, { HOME: "/host", SHARED: "host" });
+    await conn.send({
+      type: "session.open", requestId: "r1", sessionId: "s", history: "replay",
+      config: { cwd: "/workspace", env: { SHARED: "session" }, mcpServers: {}, settings: {}, persist: false },
+    });
+    await conn.send(command("status"));
+    expect(exec).toHaveBeenCalledWith("/opt/bin/cmdc", ["status"], {
+      cwd: "/workspace", env: { HOME: "/host", SHARED: "session" },
+    });
+  });
+
   it("blocks mutating commands while a turn runs", async () => {
     const { inner, fire } = fakeInner();
     const conn = withCliCommands(inner, "cmd", async () => ({ stdout: "", stderr: "" }));
@@ -132,5 +146,24 @@ describe("session.open timing", () => {
     spy.mockRestore();
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatch(/session\.open ready session=s resumed=true load=\d+ms total=\d+ms/);
+  });
+});
+
+describe("connect launch", () => {
+  const connect = (launchCommand: string) =>
+    createCommandcodeProvider()
+      .connect({ launch: { command: launchCommand, args: ["acp"], env: {} }, versions: [1], capabilities: [] })
+      .then(() => "connected", (error: Error) => error.message);
+
+  it("picks up a binary changed after load, and names Paseo when it chose the binary", async () => {
+    vi.stubEnv("COMMANDCODE_CLI_COMMAND", "/missing/at-load");
+    const provider = createCommandcodeProvider();
+    vi.stubEnv("COMMANDCODE_CLI_COMMAND", "/missing/changed");
+    const changed = await provider
+      .connect({ launch: { command: "/missing/at-load", args: ["acp"], env: {} }, versions: [1], capabilities: [] })
+      .catch((error: Error) => error.message);
+    expect(changed).toContain('CLI binary "/missing/changed" (resolved from COMMANDCODE_CLI_COMMAND)');
+    expect(await connect("/missing/paseo-override")).toContain('"/missing/paseo-override" (resolved by Paseo)');
+    vi.unstubAllEnvs();
   });
 });
