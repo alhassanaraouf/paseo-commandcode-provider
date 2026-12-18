@@ -71,3 +71,7 @@ npm test
 paseo plugin reload commandcode-provider
 paseo plugin logs commandcode-provider
 ```
+
+---
+
+Made by [Al-Hassan Abdel-Raouf](https://alhassan.raoufs.me/work/paseo-commandcode-provider). More Paseo plugins: [Paseo Themes](https://github.com/alhassanaraouf/paseo-themes) · [Paseo Remote Editor](https://github.com/alhassanaraouf/paseo-remote-editor) · [Paseo ACP Manager](https://github.com/alhassanaraouf/paseo-acp-manager). If this one helps, a ⭐ helps others find it.
